@@ -13,7 +13,7 @@
   var standalone = nav.standalone === true || (root.matchMedia && root.matchMedia('(display-mode: standalone)').matches);
 
   var ui = {
-    tab: 'traders', q: '', key: '', showAll: {}, range: { mode: 'all', from: '', to: '' },
+    tab: 'traders', mine: 'month', q: '', key: '', showAll: {}, range: { mode: 'all', from: '', to: '' },
     st: null, stToken: 0, gate: false, offlineReady: false, saveError: false, storageWarn: false
   };
   try { ui.gate = isIOS && !standalone && root.sessionStorage.getItem('dt-skip-gate') !== '1'; } catch (e) { ui.gate = isIOS && !standalone; }
@@ -37,6 +37,7 @@
     edit: ic('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
     undo: ic('<path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 1 0 2.6-6.4L3 9"/>'),
     image: ic('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>'),
+    work: ic('<path d="M12 2l9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 17l9 5 9-5"/>'),
     iosShare: '<svg class="ios-share" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>'
   };
 
@@ -290,7 +291,8 @@
     h += '</header>';
     if (sums.length) {
       h += '<nav class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="' + (ui.tab === 'traders') + '" data-act="tab" data-tab="traders">التجار<span class="count">' + sums.length + '</span></button>' +
-        '<button class="tab" role="tab" aria-selected="' + (ui.tab === 'pending') + '" data-act="tab" data-tab="pending">قيد الشغل<span class="count">' + pend.length + '</span></button></nav>';
+        '<button class="tab" role="tab" aria-selected="' + (ui.tab === 'pending') + '" data-act="tab" data-tab="pending">قيد الشغل<span class="count">' + pend.length + '</span></button>' +
+        '<button class="tab" role="tab" aria-selected="' + (ui.tab === 'mine') + '" data-act="tab" data-tab="mine">سجلي</button></nav>';
     }
     h += '<main class="scroll">' + banners();
     var due = backupDue();
@@ -303,12 +305,34 @@
         var sub = (x.pending ? '<span class="chip">' + x.pending + ' قيد الشغل</span>' : '') + (x.lastDate ? 'آخر حركة: ' + L.relDay(x.lastDate, today) : 'بدون حركات بعد');
         return '<button class="row" data-act="go" data-to="#/t/' + x.t.id + '" data-name="' + esc(L.fold(x.t.name)) + '"><span class="row-main"><span class="row-name">' + esc(x.t.name) + '</span><span class="row-sub">' + sub + '</span></span><span class="row-fig">' + figs(x.gold, x.money) + '</span></button>';
       }).join('') + '</div><div class="empty" id="no-match" hidden><p>ما لقيت تاجر بهذا الاسم.</p></div>';
-    } else {
+    } else if (ui.tab === 'pending') {
       if (!pend.length) h += '<div class="empty"><h3>ماكو توصيات قيد الشغل</h3><p>أي توصية جديدة تسجلها تظهر هنا لحد ما تسلّمها للتاجر.</p></div>';
       else h += pend.map(function (o) { return pendRow(o, true, today); }).join('');
+    } else {
+      h += mineHtml(today);
     }
     h += '<div class="scroll-end"></div></main>';
     h += '<footer class="bar">' + (sums.length ? '<button class="btn primary" data-act="newOrder">' + IC.plus + 'توصية جديدة</button><button class="btn ghost" data-act="newTrader">' + IC.plus + 'تاجر جديد</button>' : '<button class="btn primary" data-act="newTrader">' + IC.plus + 'أضف أول تاجر</button>') + '</footer>';
+    return h;
+  }
+
+  /* تبويب «سجلي»: نقص الشغل. خاص بصاحب المحل ولا يدخل بكشف الحساب */
+  function pct(a, b) { return (Math.round((a / b) * 1000) / 10) + '%'; }
+  function mineHtml(today) {
+    var m = ui.mine, rg = m === 'month' ? L.monthRange(today, 0) : m === 'prev' ? L.monthRange(today, -1) : { from: '', to: '' };
+    var rep = L.lossReport(S.state, rg.from, rg.to);
+    function chip(k, label) { return '<button class="chip-btn" aria-pressed="' + (m === k) + '" data-act="mine" data-mode="' + k + '">' + label + '</button>'; }
+    var h = '<div class="chips">' + chip('month', 'هذا الشهر') + chip('prev', 'الشهر الماضي') + chip('all', 'الكل') + '</div>';
+    h += '<p class="hint">سجل شغلك ونقصه. إلك بس، وما يطلع منه شي بكشف حساب التاجر.</p>';
+    if (!rep.orders.length) return h + '<div class="empty"><h3>ما مسجّل نقص بهذه الفترة</h3><p>افتح أي توصية واضغط «سجل الشغل»، وسجّل قص الليزر والبولش ونقص كل مرحلة.</p></div>';
+    h += '<section class="loss"><div class="loss-cap">مجموع النقص</div><div class="loss-num">' + n(L.fmtWeight(rep.total)) + '<span class="u">غم</span></div>';
+    h += rep.stages.map(function (g) { return '<div class="stat"><span>' + esc(g.name) + '</span><span class="amt g">' + n(L.fmtWeight(g.loss)) + '<span class="u">غم</span></span></div>'; }).join('');
+    if (rep.deliveredWeight > 0) h += '<p class="loss-note">بالقطع المسلّمة: نقص ' + n(L.fmtWeight(rep.deliveredLoss)) + ' غم على وزن ' + n(L.fmtWeight(rep.deliveredWeight)) + ' غم، يعني ' + n(pct(rep.deliveredLoss, rep.deliveredWeight)) + ' من وزنها.</p>';
+    h += '</section><h2 class="sec">التوصيات<span class="count">' + rep.orders.length + '</span></h2>';
+    h += rep.orders.map(function (x) {
+      var o = x.order;
+      return '<button class="row" data-act="work" data-id="' + o.id + '"><span class="row-main"><span class="row-name">' + esc(o.title) + '</span><span class="row-sub">' + esc(x.trader) + '، ' + (o.status === 'delivered' ? 'مسلّمة ' + L.fmtDate(o.deliveredDate) : 'قيد الشغل') + '</span></span><span class="row-fig"><span class="amt g">' + n(L.fmtWeight(x.loss)) + '<span class="u">غم</span></span></span></button>';
+    }).join('');
     return h;
   }
 
@@ -697,9 +721,10 @@
     h += '<div class="kv"><dt>الرصيد بعدها</dt><dd>' + balText(row.balGold, row.balMoney) + '</dd></div></dl>';
     if (isOrder && item.photoId) h += '<div class="photo-f"><button type="button" class="thumb" data-view><img alt="صورة التوصية" data-photo="' + esc(item.photoId) + '"></button><span class="lead">صورة التوصية</span></div>';
     h += '<div class="btn-row"><button type="button" class="btn ghost" data-edit>' + IC.edit + 'تعديل</button><button type="button" class="btn danger" data-del>' + IC.trash + 'حذف</button></div>';
-    if (isOrder) h += '<button type="button" class="btn big ghost" data-undo>' + IC.undo + 'رجّعها لقيد الشغل</button>';
+    if (isOrder) h += '<button type="button" class="btn big ghost" data-work>' + IC.work + 'سجل الشغل</button><button type="button" class="btn big ghost" data-undo>' + IC.undo + 'رجّعها لقيد الشغل</button>';
     var el = sheet({ title: L.describe(row), compact: true, html: h });
     loadThumbs(el);
+    var wk = $('[data-work]', el); if (wk) wk.onclick = function () { workSheet(id); };
     var vw = $('[data-view]', el); if (vw) vw.onclick = function () { viewPhoto(item.photoId); };
     $('[data-edit]', el).onclick = function () {
       el._close();
@@ -716,13 +741,91 @@
     var t = L.find(S.state.traders, o.traderId);
     var h = '<dl><div class="kv"><dt>التاجر</dt><dd>' + esc(t ? t.name : '') + '</dd></div><div class="kv"><dt>العدد</dt><dd>' + n(String(o.qty)) + '</dd></div><div class="kv"><dt>استلمتها</dt><dd>' + n(L.fmtDate(o.receivedDate)) + '</dd></div>' + (o.note ? '<div class="kv"><dt>ملاحظة</dt><dd>' + esc(o.note) + '</dd></div>' : '') + '</dl>';
     if (o.photoId) h += '<div class="photo-f"><button type="button" class="thumb" data-view><img alt="صورة التوصية" data-photo="' + esc(o.photoId) + '"></button><span class="lead">صورة التوصية</span></div>';
-    h += '<button type="button" class="btn big primary" data-deliver>تسليم التوصية</button><div class="btn-row"><button type="button" class="btn ghost" data-edit>' + IC.edit + 'تعديل</button><button type="button" class="btn danger" data-del>' + IC.trash + 'حذف</button></div>';
+    h += '<button type="button" class="btn big primary" data-deliver>تسليم التوصية</button><button type="button" class="btn big ghost" data-work>' + IC.work + 'سجل الشغل</button><div class="btn-row"><button type="button" class="btn ghost" data-edit>' + IC.edit + 'تعديل</button><button type="button" class="btn danger" data-del>' + IC.trash + 'حذف</button></div>';
     var el = sheet({ title: o.title, compact: true, html: h });
     loadThumbs(el);
+    $('[data-work]', el).onclick = function () { workSheet(id); };
     var vw = $('[data-view]', el); if (vw) vw.onclick = function () { viewPhoto(o.photoId); };
     $('[data-deliver]', el).onclick = function () { el._close(); deliverSheet(o); };
     $('[data-edit]', el).onclick = function () { el._close(); orderSheet(o); };
     $('[data-del]', el).onclick = function () { removeItem('order', id, 'انحذفت التوصية'); };
+  }
+
+  /* ---------- سجل الشغل (خاص): مراحل التوصية ونقص كل مرحلة ---------- */
+  function workSheet(orderId) {
+    var o = L.find(S.state.orders, orderId);
+    if (!o) return;
+    var t = L.find(S.state.traders, o.traderId), st = o.stages || [], loss = L.orderLoss(o);
+    var h = '<p class="lead"><b>' + esc(o.title) + '</b><br>' + esc(t ? t.name : '') + '</p><p class="f-h">إلك بس. ما يطلع بكشف حساب التاجر.</p>';
+    if (!st.length) h += '<p class="lead" style="margin-top:14px">ما مسجّل شي بعد. سجّل كل مرحلة ونقصها: قص الليزر، البولش، وغيرها.</p>';
+    else {
+      h += '<div class="stages">' + st.map(function (g) {
+        var sub = L.fmtDate(g.date) + (g.beforeMg && g.afterMg ? '، من ' + L.fmtWeight(g.beforeMg) + ' إلى ' + L.fmtWeight(g.afterMg) : '') + (g.note ? '، ' + g.note : '');
+        return '<button type="button" class="menu-item stage" data-stage="' + esc(g.id) + '"><span class="st-main"><span>' + esc(g.name) + '</span><span class="row-sub">' + esc(sub) + '</span></span><span class="amt g">' + n(L.fmtWeight(g.lossMg)) + '<span class="u">غم</span></span></button>';
+      }).join('') + '</div>';
+      h += '<dl><div class="kv"><dt>مجموع النقص</dt><dd><span class="g">' + n(L.fmtWeight(loss)) + ' غم</span></dd></div>';
+      if (o.status === 'delivered') h += '<div class="kv"><dt>الوزن المسلّم</dt><dd>' + n(L.fmtWeight(o.weightMg)) + ' غم</dd></div><div class="kv"><dt>الذهب المستعمل (الوزن + النقص)</dt><dd><b>' + n(L.fmtWeight(o.weightMg + loss)) + ' غم</b></dd></div>';
+      h += '</dl>';
+    }
+    h += '<button type="button" class="btn big primary" data-add>' + IC.plus + 'أضف مرحلة شغل</button>';
+    var el = sheet({ title: 'سجل الشغل', compact: true, html: h });
+    function refresh() { el._close(); workSheet(orderId); if (route().name === 'home') render(); }
+    $('[data-add]', el).onclick = function () { stageSheet(orderId, null, refresh); };
+    $$('[data-stage]', el).forEach(function (b) { b.onclick = function () { stageSheet(orderId, b.getAttribute('data-stage'), refresh); }; });
+    return el;
+  }
+
+  function stageSheet(orderId, stageId, done) {
+    var o = L.find(S.state.orders, orderId);
+    if (!o) return;
+    var g = stageId ? L.find(o.stages || [], stageId) : null, isNew = !g;
+    var names = (S.state.settings.stageNames || L.STAGES).slice(), used = {};
+    (o.stages || []).forEach(function (x) { used[x.name] = 1; });
+    if (g && names.indexOf(g.name) < 0) names.push(g.name);
+    var cur = g ? g.name : (names.filter(function (x) { return !used[x]; })[0] || names[0]);
+    var before = g ? g.beforeMg : L.lastAfter(o);
+    var opts = '<span class="opts">' + names.map(function (x) { return '<label><input type="radio" name="stage" value="' + esc(x) + '"' + (x === cur ? ' checked' : '') + '><span>' + esc(x) + '</span></label>'; }).join('') + '<label><input type="radio" name="stage" value=""><span>غيرها</span></label></span>';
+    sheet({
+      title: isNew ? 'مرحلة شغل' : 'تعديل المرحلة', focus: isNew ? '[name=loss]' : null,
+      html: '<p class="lead"><b>' + esc(o.title) + '</b></p>' + group('المرحلة', opts) +
+        '<div data-other hidden>' + field('اسم المرحلة', inText('other', '', 'مثلاً: نقش', 'maxlength="30"')) + '</div>' +
+        field('النقص', inNum('loss', 'weight', g ? (wIn(g.lossMg) || '0') : '', 'غم'), 'اكتب النقص مباشرة، أو اكتب الوزن قبل وبعد وهو ينحسب.') +
+        '<div class="two">' + field('الوزن قبل', inNum('before', 'weight', before ? wIn(before) : '', 'غم')) + field('الوزن بعد', inNum('after', 'weight', g && g.afterMg ? wIn(g.afterMg) : '', 'غم')) + '</div>' +
+        field('ملاحظة (اختياري)', inText('note', g && g.note, '', 'maxlength="120"')) +
+        field('التاريخ', inDate('date', g ? g.date : L.todayISO())),
+      submit: 'حفظ',
+      onOpen: function (el, form) {
+        var box = $('[data-other]', el);
+        function other() { var show = form.elements.stage.value === ''; box.hidden = !show; if (show) { try { form.elements.other.focus(); } catch (e) {} } }
+        $$('input[name=stage]', el).forEach(function (r) { r.addEventListener('change', other); });
+        function calc() {
+          var b = L.parseWeight(form.elements.before.value), a = L.parseWeight(form.elements.after.value);
+          if (b && a && !isNaN(b) && !isNaN(a) && b >= a) form.elements.loss.value = wIn(b - a) || '0';
+        }
+        form.elements.before.addEventListener('input', calc);
+        form.elements.after.addEventListener('input', calc);
+        if (!isNew) {
+          var del = doc.createElement('button');
+          del.type = 'button'; del.className = 'btn big danger'; del.textContent = 'حذف المرحلة';
+          del.onclick = function () { L.removeStage(S.state, orderId, stageId, now()); save().then(function () { el._close(); done(); toast('انحذفت المرحلة'); }, function () { el._fail('ما انحفظت. حاول مرة ثانية.'); }); };
+          $('.sheet-body', el).appendChild(del);
+        }
+      },
+      onSubmit: function (v, el) {
+        var name = v.stage !== '' && v.stage != null ? v.stage : L.clean(v.other, 40);
+        if (!name) return 'اكتب اسم المرحلة.';
+        var loss = L.parseWeight(v.loss), b = L.parseWeight(v.before), a = L.parseWeight(v.after);
+        if ((b !== null && isNaN(b)) || (a !== null && isNaN(a))) return 'الوزن غير صحيح.';
+        if (loss !== null && isNaN(loss)) return 'النقص غير صحيح.';
+        if (b && a && a > b) return 'الوزن بعد المرحلة أكبر من الوزن قبلها.';
+        if (!loss && !(b && a)) return 'اكتب النقص، أو الوزن قبل وبعد.';
+        if (loss === null) loss = b - a;
+        if (!L.isISO(v.date)) return 'اختر التاريخ.';
+        var d = { name: name, lossMg: loss || 0, beforeMg: b || 0, afterMg: a || 0, note: v.note, date: v.date };
+        if (isNew) L.addStage(S.state, orderId, d, now()); else L.updateStage(S.state, orderId, stageId, d, now());
+        return save().then(function () { el._close(); done(); toast(isNew ? 'تسجلت المرحلة' : 'انحفظ'); });
+      }
+    });
   }
 
   function shopSheet() {
@@ -849,6 +952,8 @@
     entry: function (b) { entrySheet(b.getAttribute('data-ref'), b.getAttribute('data-id')); },
     photo: function (b) { viewPhoto(b.getAttribute('data-photo-id')); },
     showAll: function (b) { ui.showAll[b.getAttribute('data-id')] = true; render(); },
+    work: function (b) { workSheet(b.getAttribute('data-id')); },
+    mine: function (b) { ui.mine = b.getAttribute('data-mode'); render(); },
     traderMenu: function (b) {
       var id = b.getAttribute('data-id'), t = L.find(S.state.traders, id);
       if (!t) return;

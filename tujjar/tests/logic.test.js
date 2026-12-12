@@ -217,4 +217,50 @@ t('search folding', () => {
   eq(L.fold('مُصطفى'), 'مصطفي');
 });
 
+t('work stages: private loss log never touches the trader account', () => {
+  const w = L.emptyState(); let c = 5000; const nw = () => (c += 1000);
+  const tr = L.addTrader(w, { name: 'سجاد' }, nw());
+  const o = L.addOrder(w, { traderId: tr.id, title: 'قلادة اسم حوراء', receivedDate: '2026-12-01' }, nw());
+  deq(o.stages, []);
+  const g1 = L.addStage(w, o.id, { name: 'قص ليزر', beforeMg: 5000, afterMg: 4850, lossMg: 150, date: '2026-12-02' }, nw());
+  const g2 = L.addStage(w, o.id, { name: 'بولش', lossMg: 50, date: '2026-12-03', note: 'تلميع ثاني' }, nw());
+  L.addStage(w, o.id, { name: 'نقش', lossMg: 5, date: '2026-11-30' }, nw());
+  eq(L.orderLoss(o), 205); eq(L.lastAfter(o), 4850);
+  deq(w.settings.stageNames, ['قص ليزر', 'بولش', 'نقش']);
+  deq(L.balance(w, tr.id), { gold: 0, money: 0 });               // قيد الشغل: ما على التاجر شي
+  L.deliverOrder(w, o.id, { weightMg: 1180, wage: 23600, deliveredDate: '2026-12-04' }, nw());
+  deq(L.balance(w, tr.id), { gold: 1180, money: 23600 });        // النقص ما ينضاف على التاجر
+  const st = L.statement(w, tr.id, '', '');
+  eq(st.rows.length, 1); eq(st.rows[0].gold, 1180);
+  assert(!JSON.stringify(st).includes('نقص') && !JSON.stringify(st).includes('بولش') && !('stages' in st.rows[0]));
+  eq(L.describeFormal(st.rows[0]), 'توصية: قلادة اسم حوراء');
+  const dec = L.lossReport(w, '2026-12-01', '2026-12-31');
+  eq(dec.total, 200); eq(dec.orders.length, 1); eq(dec.orders[0].loss, 200);
+  deq(dec.stages, [{ name: 'قص ليزر', loss: 150, count: 1 }, { name: 'بولش', loss: 50, count: 1 }]);
+  eq(dec.deliveredWeight, 1180); eq(dec.deliveredLoss, 200);
+  const all = L.lossReport(w, '', '');
+  eq(all.total, 205); eq(all.stages.length, 3);
+  eq(L.lossReport(w, '2027-01-01', '2027-01-31').orders.length, 0);
+  L.updateStage(w, o.id, g2.id, { name: 'بولش', lossMg: 80, date: '2026-12-03' }, nw());
+  eq(L.orderLoss(o), 235);
+  assert(L.removeStage(w, o.id, g1.id, nw())); eq(L.orderLoss(o), 85); eq(L.lastAfter(o), 0);
+  assert(!L.removeStage(w, o.id, 'nope', nw()));
+  deq(L.balance(w, tr.id), { gold: 1180, money: 23600 });
+  // التوصية المحذوفة أو تاجرها المحذوف ما تدخل بالسجل
+  L.trash(w, 'order', o.id, nw()); eq(L.lossReport(w, '', '').total, 0);
+  L.restore(w, 'order', o.id); eq(L.lossReport(w, '', '').total, 85);
+  L.trash(w, 'trader', tr.id, nw()); eq(L.lossReport(w, '', '').total, 0);
+  L.restore(w, 'trader', tr.id);
+  // بيانات النسخة القديمة (بدون مراحل) تنقرأ سليمة
+  const old = JSON.parse(JSON.stringify(w)); old.orders.forEach(x => delete x.stages); delete old.settings.stageNames;
+  const up = L.normalize(old);
+  deq(up.orders[0].stages, []); deq(up.settings.stageNames, ['قص ليزر', 'بولش']);
+  deq(L.balance(up, tr.id), { gold: 1180, money: 23600 });
+  const rt = L.normalize(JSON.parse(JSON.stringify(w)));
+  deq(rt.orders[0].stages, w.orders[0].stages); deq(rt.settings.stageNames, w.settings.stageNames);
+  const dirty = L.normalize({ app: L.APP, traders: [{ id: 'a', name: 'x' }], orders: [{ id: 'o', traderId: 'a', title: 't', stages: [{ id: 's1', name: ' قص  ليزر ', lossMg: -5, beforeMg: '10' }, { id: 's1', name: 'dup' }, { name: 'noid' }, null, { id: 's2', name: '' }] }], settings: { stageNames: ['', 'بولش', 'بولش', 5] } });
+  deq(dirty.orders[0].stages.map(g => [g.name, g.lossMg, g.beforeMg]), [['قص ليزر', 0, 10]]);
+  deq(dirty.settings.stageNames, ['بولش', '5']);
+});
+
 console.log('logic tests passed:', n);

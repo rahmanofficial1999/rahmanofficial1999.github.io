@@ -8,6 +8,7 @@
   var L = {};
   L.APP = 'daftar-tujjar';
   L.SCHEMA = 1;
+  L.STAGES = ['قص ليزر', 'بولش'];
 
   /* ---------- أدوات صغيرة ---------- */
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -142,10 +143,26 @@
     return {
       app: L.APP, v: L.SCHEMA, rev: 0, savedAt: 0,
       traders: [], orders: [], moves: [],
-      settings: { shopName: 'مجوهرات الأزهر', shopOwner: 'عبدالرحمن الأزهر', shopPhone: '07849221192' },
+      settings: { shopName: 'مجوهرات الأزهر', shopOwner: 'عبدالرحمن الأزهر', shopPhone: '07849221192', stageNames: L.STAGES.slice() },
       backup: { at: 0, changes: 0 }
     };
   };
+
+  /* مراحل الشغل داخل التوصية (سجل خاص بصاحب المحل) */
+  function normStages(list) {
+    var out = [], seen = {};
+    (Array.isArray(list) ? list : []).forEach(function (g) {
+      if (!g || typeof g !== 'object' || !g.id || seen[g.id]) return;
+      var name = clean(g.name, 40);
+      if (!name) return;
+      seen[g.id] = 1;
+      out.push({
+        id: str(g.id, 64), name: name, beforeMg: Math.max(0, int(g.beforeMg)), afterMg: Math.max(0, int(g.afterMg)), lossMg: Math.max(0, int(g.lossMg)),
+        note: clean(g.note, 300), date: L.isISO(g.date) ? g.date : L.todayISO(), at: Math.max(0, int(g.at))
+      });
+    });
+    return out;
+  }
 
   /* يفحص بيانات قادمة من الخزن أو من نسخة احتياطية ويرجعها بشكل سليم */
   L.normalize = function (o) {
@@ -176,6 +193,7 @@
         wagePerGram: Math.max(0, int(x.wagePerGram)),
         deliveredDate: delivered ? (L.isISO(x.deliveredDate) ? x.deliveredDate : L.todayISO()) : '',
         deliveredAt: delivered ? Math.max(0, int(x.deliveredAt)) : 0,
+        stages: normStages(x.stages),
         createdAt: Math.max(0, int(x.createdAt)), updatedAt: Math.max(0, int(x.updatedAt)), deletedAt: Math.max(0, int(x.deletedAt))
       });
     });
@@ -198,6 +216,11 @@
     if (typeof st.shopName === 'string') s.settings.shopName = clean(st.shopName, 80);
     if (typeof st.shopOwner === 'string') s.settings.shopOwner = clean(st.shopOwner, 80);
     if (typeof st.shopPhone === 'string') s.settings.shopPhone = clean(st.shopPhone, 40);
+    if (Array.isArray(st.stageNames)) {
+      var names = [];
+      st.stageNames.forEach(function (x) { x = clean(x, 40); if (x && names.indexOf(x) < 0 && names.length < 20) names.push(x); });
+      if (names.length) s.settings.stageNames = names;
+    }
     var b = o.backup && typeof o.backup === 'object' ? o.backup : {};
     s.backup.at = Math.max(0, int(b.at));
     s.backup.changes = Math.max(0, int(b.changes));
@@ -227,7 +250,7 @@
     var o = {
       id: L.uid(), traderId: d.traderId, title: clean(d.title, 200), qty: Math.max(1, int(d.qty, 1)), note: clean(d.note, 500),
       photoId: d.photoId || '', receivedDate: L.isISO(d.receivedDate) ? d.receivedDate : L.todayISO(new Date(now)),
-      status: 'pending', weightMg: 0, wage: 0, wagePerGram: 0, deliveredDate: '', deliveredAt: 0,
+      status: 'pending', weightMg: 0, wage: 0, wagePerGram: 0, deliveredDate: '', deliveredAt: 0, stages: [],
       createdAt: now, updatedAt: now, deletedAt: 0
     };
     s.orders.push(o);
@@ -281,6 +304,73 @@
     m.updatedAt = now;
     return m;
   };
+  /* ---------- سجل الشغل: مراحل ونقص (خاص، لا يدخل بحساب التاجر ولا بكشفه) ---------- */
+  function stageData(d, now) {
+    return {
+      name: clean(d.name, 40), beforeMg: Math.max(0, int(d.beforeMg)), afterMg: Math.max(0, int(d.afterMg)), lossMg: Math.max(0, int(d.lossMg)),
+      note: clean(d.note, 300), date: L.isISO(d.date) ? d.date : L.todayISO(new Date(now))
+    };
+  }
+  L.rememberStage = function (s, name) {
+    name = clean(name, 40);
+    var list = s.settings.stageNames || (s.settings.stageNames = L.STAGES.slice());
+    if (name && list.indexOf(name) < 0 && list.length < 20) list.push(name);
+  };
+  L.addStage = function (s, orderId, d, now) {
+    var o = find(s.orders, orderId); if (!o) return null;
+    var g = stageData(d, now);
+    g.id = L.uid(); g.at = now;
+    if (!o.stages) o.stages = [];
+    o.stages.push(g);
+    o.updatedAt = now;
+    L.rememberStage(s, g.name);
+    return g;
+  };
+  L.updateStage = function (s, orderId, stageId, d, now) {
+    var o = find(s.orders, orderId); if (!o) return null;
+    var g = find(o.stages || [], stageId); if (!g) return null;
+    var n = stageData(d, now);
+    g.name = n.name; g.beforeMg = n.beforeMg; g.afterMg = n.afterMg; g.lossMg = n.lossMg; g.note = n.note; g.date = n.date;
+    o.updatedAt = now;
+    L.rememberStage(s, g.name);
+    return g;
+  };
+  L.removeStage = function (s, orderId, stageId, now) {
+    var o = find(s.orders, orderId); if (!o || !o.stages) return false;
+    var before = o.stages.length;
+    o.stages = o.stages.filter(function (g) { return g.id !== stageId; });
+    o.updatedAt = now;
+    return o.stages.length < before;
+  };
+  L.orderLoss = function (o) { var t = 0; (o.stages || []).forEach(function (g) { t += g.lossMg; }); return t; };
+  /* آخر وزن مسجّل بعد مرحلة: يفيد كبداية للمرحلة الجاية وكوزن نهائي عند التسليم */
+  L.lastAfter = function (o) { var st = o.stages || []; for (var i = st.length - 1; i >= 0; i--) if (st[i].afterMg > 0) return st[i].afterMg; return 0; };
+  /* سجل النقص لفترة حسب تاريخ المرحلة */
+  L.lossReport = function (s, from, to) {
+    var names = {}, act = {}, by = {}, seq = [];
+    var out = { total: 0, stages: [], orders: [], deliveredWeight: 0, deliveredLoss: 0 };
+    s.traders.forEach(function (t) { names[t.id] = t.name; if (!t.deletedAt) act[t.id] = 1; });
+    s.orders.forEach(function (o) {
+      if (o.deletedAt || !act[o.traderId] || !o.stages || !o.stages.length) return;
+      var loss = 0, last = '', any = false;
+      o.stages.forEach(function (g) {
+        if ((from && g.date < from) || (to && g.date > to)) return;
+        any = true;
+        loss += g.lossMg;
+        if (g.date > last) last = g.date;
+        if (!by[g.name]) { by[g.name] = { name: g.name, loss: 0, count: 0 }; seq.push(g.name); }
+        by[g.name].loss += g.lossMg; by[g.name].count++;
+      });
+      if (!any) return;
+      out.total += loss;
+      out.orders.push({ order: o, trader: names[o.traderId], loss: loss, last: last });
+      if (o.status === 'delivered' && o.weightMg > 0) { out.deliveredWeight += o.weightMg; out.deliveredLoss += loss; }
+    });
+    out.stages = seq.map(function (k) { return by[k]; }).sort(function (a, b) { return b.loss - a.loss; });
+    out.orders.sort(function (a, b) { if (a.last !== b.last) return a.last < b.last ? 1 : -1; return (b.order.updatedAt || 0) - (a.order.updatedAt || 0); });
+    return out;
+  };
+
   function listOf(s, type) { return type === 'trader' ? s.traders : type === 'order' ? s.orders : s.moves; }
   L.trash = function (s, type, id, now) { var x = find(listOf(s, type), id); if (x) x.deletedAt = now; return x; };
   L.restore = function (s, type, id) { var x = find(listOf(s, type), id); if (x) x.deletedAt = 0; return x; };

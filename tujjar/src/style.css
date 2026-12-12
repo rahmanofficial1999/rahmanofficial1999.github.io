@@ -194,6 +194,25 @@ details.more[open] summary::before{content:"−"}
 .btn-row{display:flex;gap:10px;margin-top:6px}
 .btn-row .btn{flex:1;margin-top:10px}
 
+/* ---------- سجل الشغل (خاص) ---------- */
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opts label{display:block}
+.opts input{position:absolute;opacity:0;pointer-events:none}
+.opts span{display:grid;place-items:center;min-height:46px;padding:0 16px;border:1.5px solid var(--field-line);border-radius:23px;font-size:16px;font-weight:500;color:var(--ink-2);background:var(--field)}
+.opts input:checked + span{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.opts input:focus-visible + span{outline:2px solid var(--gold-ink);outline-offset:2px}
+.two{display:flex;gap:10px}
+.two .f{flex:1;min-width:0}
+.two .in-wrap .in{font-size:19px}
+.stages{margin-top:10px;border-top:1px solid var(--rule)}
+.menu-item.stage{min-height:62px;border-bottom:1px solid var(--rule)}
+.st-main{display:block;flex:1;min-width:0;text-align:start}
+.loss{margin:12px var(--pad) 0;padding:16px;background:var(--surface);border:1px solid var(--rule);border-radius:16px}
+.loss-cap{font-size:14px;color:var(--ink-2)}
+.loss-num{display:flex;align-items:baseline;gap:8px;font-size:34px;font-weight:700;color:var(--gold-ink);line-height:1.3;margin-bottom:4px}
+.loss-num .u{font-size:16px;font-weight:500}
+.loss-note{margin-top:10px;font-size:14px;color:var(--ink-2);line-height:1.7}
+
 /* ---------- كشف الحساب ---------- */
 .chips{display:flex;gap:8px;padding:12px var(--pad);overflow-x:auto;-webkit-overflow-scrolling:touch;flex:none;border-bottom:1px solid var(--rule);background:var(--paper)}
 .chips::-webkit-scrollbar{display:none}
