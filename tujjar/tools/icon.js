@@ -1,0 +1,20 @@
+const pw = require('../tests/pw');
+const { chromium } = pw.playwright;
+const sharp = pw.load('sharp');
+const path = require('path');
+const R = pw.ROOT;
+(async () => {
+  const b = await chromium.launch();
+  const p = await b.newPage({ viewport: { width: 1024, height: 2048 }, deviceScaleFactor: 1 });
+  await p.goto('file://' + path.join(R, 'tools', 'icon.html'));
+  await p.evaluate(() => document.fonts.ready);
+  await p.waitForTimeout(300);
+  await (await p.$('#any')).screenshot({ path: path.join(R, 'out', 'icon-any-1024.png') });
+  await (await p.$('#mask')).screenshot({ path: path.join(R, 'out', 'icon-mask-1024.png') });
+  await b.close();
+  const any = path.join(R, 'out', 'icon-any-1024.png'), mask = path.join(R, 'out', 'icon-mask-1024.png'), d = path.join(R, 'icons') + '/';
+  for (const s of [180, 192, 512]) await sharp(any).resize(s, s).png().toFile(d + 'icon-' + s + '.png');
+  await sharp(mask).resize(512, 512).png().toFile(d + 'icon-maskable-512.png');
+  await sharp(any).resize(120, 120).png().toFile(path.join(R, 'out', 'icon-preview-120.png'));
+  console.log('icons done');
+})().catch(e => { console.error(e); process.exit(1); });
