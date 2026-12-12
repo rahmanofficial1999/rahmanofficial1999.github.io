@@ -1,6 +1,6 @@
 /* دفتر التجار — العمل بدون نت.
    يخزن ملفات البرنامج على الجهاز حتى يفتح بدون إنترنت. بيانات الحسابات ما تمر من هنا ولا تنرفع لأي مكان. */
-var VERSION = 'dt-1.0.0-01b79e7f81';
+var VERSION = 'dt-1.1.0-cc70ad3028';
 var ASSETS = ["./", "manifest.webmanifest", "fonts/plex-ar-400.woff2", "fonts/plex-lat-400.woff2", "fonts/plex-ar-500.woff2", "fonts/plex-lat-500.woff2", "fonts/plex-ar-600.woff2", "fonts/plex-lat-600.woff2", "fonts/plex-ar-700.woff2", "fonts/plex-lat-700.woff2", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png"];
 
 self.addEventListener('install', function (e) {
